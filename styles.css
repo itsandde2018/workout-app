@@ -113,11 +113,22 @@ a { color: var(--accent2); }
 .ex-img-wrap .zoom { position: absolute; right: 10px; bottom: 10px; background: rgba(0,0,0,.5); border-radius: 10px; padding: 4px 10px; font-size: 12px; }
 .ex-title { font-size: 21px; font-weight: 700; margin: 0 0 6px; line-height: 1.25; }
 .target {
-  display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0;
+  display: grid; grid-template-columns: 0.85fr 0.9fr 1.25fr; gap: 8px; margin: 12px 0;
 }
-.target div { background: var(--card); border-radius: 12px; padding: 8px 10px; }
+.target > div { background: var(--card); border-radius: 12px; padding: 8px 10px; min-width: 0; }
 .target b { display: block; font-size: 16px; }
-.target span { color: var(--muted); font-size: 12px; }
+.target span { color: var(--muted); font-size: 12px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.target .rest-box { border: 1px solid var(--line); }
+.target .rest-box.custom { border-color: rgba(255,122,26,.45); }
+.rest-edit { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-bottom: 2px; }
+.rest-edit b { font-variant-numeric: tabular-nums; cursor: pointer; text-align: center; flex: 1; }
+.rest-box.custom .rest-edit b { color: var(--accent2); }
+.rest-edit button {
+  width: 28px; height: 26px; border-radius: 8px; background: var(--card2);
+  font-size: 17px; font-weight: 600; line-height: 1; flex: none;
+  display: grid; place-items: center;
+}
+.rest-edit button:active { background: var(--line); transform: scale(.94); }
 
 .sets { background: var(--card); border-radius: var(--radius); padding: 8px 10px 12px; margin-bottom: 12px; }
 .set-head, .set-row {

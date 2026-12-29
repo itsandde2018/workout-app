@@ -13,7 +13,7 @@
   const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } };
   const save = (k, v) => (v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)));
 
-  const DEFAULT_SETTINGS = { sound: true, vibrate: true, autoRest: true, restPick: "min", wakeLock: true, sheetUrl: "" };
+  const DEFAULT_SETTINGS = { sound: true, vibrate: true, autoRest: true, restPick: "min", wakeLock: true, sheetUrl: "", customRest: {} };
   let settings = { ...DEFAULT_SETTINGS, ...load(K.settings, {}) };
   let history = load(K.history, []);
   let active = load(K.active, null);
@@ -172,7 +172,11 @@
     };
     rafId = requestAnimationFrame(step);
   }
-  function restFor(ex) { const [a, b] = parseRest(ex.rest); return settings.restPick === "max" ? b : a; }
+  function defaultRestFor(ex) { const [a, b] = parseRest(ex.rest); return settings.restPick === "max" ? b : a; }
+  function restFor(ex) {
+    const c = settings.customRest?.[ex.name];
+    return c > 0 ? c : defaultRestFor(ex);
+  }
 
   function renderTimer() {
     if (!timer) { $timer.classList.add("hidden"); $timer.innerHTML = ""; cancelAnimationFrame(rafId); return; }
@@ -334,7 +338,14 @@
       <div class="target">
         <div><b>${esc(ex.sets)}</b><span>เซ็ต</span></div>
         <div><b>${esc(ex.reps.replace(" ครั้ง", ""))}</b><span>ครั้ง (Reps)</span></div>
-        <div><b>${fmtClock(restFor(ex))}</b><span>พัก (${esc(ex.rest)})</span></div>
+        <div class="rest-box ${settings.customRest?.[ex.name] ? "custom" : ""}">
+          <div class="rest-edit">
+            <button data-act="ex-rest" data-sec="-15" aria-label="ลดเวลาพัก 15 วินาที">−</button>
+            <b data-act="ex-rest-reset" title="แตะเพื่อรีเซ็ตเป็นค่าเริ่มต้น">${fmtClock(restFor(ex))}</b>
+            <button data-act="ex-rest" data-sec="15" aria-label="เพิ่มเวลาพัก 15 วินาที">+</button>
+          </div>
+          <span>${settings.customRest?.[ex.name] ? "พัก (ปรับเอง · แตะเวลารีเซ็ต)" : `พัก (${esc(ex.rest)})`}</span>
+        </div>
       </div>
 
       <div class="sets">
@@ -527,6 +538,26 @@
         st.sets.push({ w: lastSet.w, r: lastSet.r, done: false }); persist(); renderWorkout(); break;
       }
       case "del-set": if (st.sets.length > 1) { st.sets.pop(); persist(); renderWorkout(); } break;
+      case "ex-rest": {
+        const ex = currentEx();
+        if (!ex) break;
+        const next = Math.min(600, Math.max(15, restFor(ex) + +el.dataset.sec));
+        settings.customRest = { ...(settings.customRest || {}), [ex.name]: next };
+        save(K.settings, settings);
+        renderWorkout();
+        break;
+      }
+      case "ex-rest-reset": {
+        const ex = currentEx();
+        if (!ex || !settings.customRest?.[ex.name]) break;
+        const nextMap = { ...settings.customRest };
+        delete nextMap[ex.name];
+        settings.customRest = nextMap;
+        save(K.settings, settings);
+        toast(`รีเซ็ตเวลาพักเป็น ${fmtClock(defaultRestFor(ex))}`);
+        renderWorkout();
+        break;
+      }
       case "rest": startTimer(restFor(currentEx())); break;
       case "finish": finishWorkout(); break;
       case "discard": if (confirm("ยกเลิกการฝึกครั้งนี้? ข้อมูลที่บันทึกไว้จะหายไป")) discardWorkout(); break;
