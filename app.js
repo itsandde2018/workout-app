@@ -13,11 +13,12 @@
   const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } };
   const save = (k, v) => (v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)));
 
-  const DEFAULT_SETTINGS = { sound: true, vibrate: true, autoRest: true, restPick: "min", wakeLock: true };
+  const DEFAULT_SETTINGS = { sound: true, vibrate: true, autoRest: true, restPick: "min", wakeLock: true, sheetUrl: "" };
   let settings = { ...DEFAULT_SETTINGS, ...load(K.settings, {}) };
   let history = load(K.history, []);
   let active = load(K.active, null);
   let timer = load(K.timer, null); // {end, total, label, mini, doneAt}
+  let syncing = false;
 
   // ---------------------------------------------------------------- helpers
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -130,11 +131,12 @@
       discardWorkout(); return;
     }
     const day = dayById(active.dayId);
-    const session = { id: Date.now(), dayId: active.dayId, dayName: `${day.name} · ${day.focus}`, start: active.start, end: Date.now(), exercises: active.exercises };
+    const session = { id: Date.now(), dayId: active.dayId, dayName: `${day.name} · ${day.focus}`, start: active.start, end: Date.now(), exercises: active.exercises, synced: false };
     history.push(session); save(K.history, history);
     active = null; save(K.active, null);
     stopTimer(); keepAwake(false);
     go(`#/summary/${session.id}`);
+    if (settings.sheetUrl) syncPending(true);
   }
   function discardWorkout() { active = null; save(K.active, null); stopTimer(); keepAwake(false); go("#/"); }
 
@@ -378,10 +380,14 @@
     const s = history.find((x) => String(x.id) === String(id));
     if (!s) return go("#/");
     const st = sessionStats(s);
+    const syncBadge = settings.sheetUrl
+      ? `<div class="center" style="margin:-8px 0 14px"><span class="sync-pill ${s.synced ? "ok" : ""}">${s.synced ? "☁️ บันทึกลง Google Sheet แล้ว" : syncing ? "⏳ กำลังซิงก์ลง Google Sheet..." : "⚠️ รอซิงก์ลง Google Sheet"}</span></div>`
+      : "";
     $app.innerHTML = `
       <div class="big-emoji">🎉</div>
       <h1 class="center" style="margin:6px 0 2px">ฝึกเสร็จแล้ว!</h1>
       <p class="center muted" style="margin:0 0 16px">${esc(s.dayName)} · ${fmtDate(s.end)}</p>
+      ${syncBadge}
       <div class="stats">
         <div class="stat"><b>${fmtDur(s.end - s.start)}</b><span>เวลาฝึก</span></div>
         <div class="stat"><b>${st.sets}</b><span>เซ็ตที่ทำ</span></div>
@@ -408,13 +414,19 @@
   function renderHistory() {
     const list = [...history].reverse();
     const week = history.filter((s) => Date.now() - s.end < 7 * 864e5).length;
+    const pending = history.filter((s) => !s.synced).length;
     $app.innerHTML = `
       <div class="topbar"><h1>ประวัติการฝึก<span class="sub">ทั้งหมด ${history.length} ครั้ง · 7 วันล่าสุด ${week} ครั้ง</span></h1></div>
+      ${settings.sheetUrl && pending ? `<div class="card row" style="align-items:center;padding:12px 14px">
+        <div class="small" style="flex:2">มี ${pending} รายการที่ยังไม่ซิงก์ลง Google Sheet</div>
+        <button class="btn primary sm" data-act="sync-now" ${syncing ? "disabled" : ""}>${syncing ? "กำลังซิงก์..." : "☁️ ซิงก์เลย"}</button>
+      </div>` : ""}
       ${list.length ? list.map((s) => {
         const st = sessionStats(s);
+        const tag = settings.sheetUrl ? (s.synced ? ` · <span style="color:var(--ok)">☁️</span>` : ` · <span style="color:var(--accent2)">⏳</span>`) : "";
         return `<details class="hist"><summary>
           <div style="flex:1"><div style="font-weight:600">${esc(s.dayName)}</div>
-          <div class="small muted">${fmtDate(s.end)} ${fmtTime(s.start)} · ${fmtDur(s.end - s.start)} · ${st.sets} เซ็ต · ${fmtNum(st.volume)} กก.</div></div>
+          <div class="small muted">${fmtDate(s.end)} ${fmtTime(s.start)} · ${fmtDur(s.end - s.start)} · ${st.sets} เซ็ต · ${fmtNum(st.volume)} กก.${tag}</div></div>
           <span class="chev">›</span></summary>
           <div class="body">${sessionDetail(s)}
             <button class="btn danger sm" data-act="del-hist" data-id="${s.id}" style="margin-top:8px">ลบรายการนี้</button></div></details>`;
@@ -426,8 +438,20 @@
   function renderSettings() {
     const sw = (key, label, sub) => `<label class="toggle"><div><div>${label}</div>${sub ? `<div class="small muted">${sub}</div>` : ""}</div>
       <span class="switch"><input type="checkbox" data-act="setting" data-key="${key}" ${settings[key] ? "checked" : ""}><span></span></span></label>`;
+    const pending = history.filter((s) => !s.synced).length;
     $app.innerHTML = `
       <div class="topbar"><h1>ตั้งค่า</h1></div>
+      <div class="card">
+        <div style="font-weight:600;margin-bottom:4px">☁️ ซิงก์ประวัติกับ Google Sheet</div>
+        <div class="small muted" style="margin-bottom:10px">วาง Web App URL จาก Google Apps Script เพื่อให้แอพส่งประวัติไปเก็บในแท็บ “ประวัติการฝึก” อัตโนมัติทุกครั้งที่ฝึกจบ</div>
+        <input class="text-in" id="sheet-url" type="url" placeholder="https://script.google.com/macros/s/.../exec" value="${esc(settings.sheetUrl || "")}" autocomplete="off" spellcheck="false" />
+        <div class="row" style="margin-top:10px">
+          <button class="btn primary sm" data-act="save-sheet">บันทึก & ทดสอบ</button>
+          ${settings.sheetUrl ? `<button class="btn ghost sm" data-act="sync-now" ${syncing ? "disabled" : ""}>☁️ ซิงก์${pending ? ` (${pending})` : ""}</button>` : ""}
+        </div>
+        ${settings.sheetUrl ? `<button class="btn ghost sm" data-act="pull-sheet" style="margin-top:8px" ${syncing ? "disabled" : ""}>⬇ ดึงประวัติจาก Google Sheet ลงเครื่อง</button>` : ""}
+        <div class="small muted" id="sheet-status" style="margin-top:8px">${settings.sheetUrl ? "สถานะ: ตั้งค่า URL แล้ว ✓" : "ยังไม่ได้เชื่อมต่อ (เก็บประวัติไว้ในเครื่องอย่างเดียว)"}</div>
+      </div>
       <div class="card">
         ${sw("autoRest", "เริ่มจับเวลาพักอัตโนมัติ", "เมื่อกด ✓ ทำเซ็ตเสร็จ")}
         <div class="toggle"><div><div>เวลาพักเริ่มต้น</div><div class="small muted">เมื่อตารางระบุเป็นช่วง เช่น 90 วิ–2 นาที</div></div>
@@ -439,7 +463,7 @@
       </div>
       <div class="card small muted">
         <div style="color:var(--text);font-weight:600;margin-bottom:4px">เกี่ยวกับข้อมูล</div>
-        ตารางฝึกดึงมาจาก Google Sheet “${esc(P.title)}” ประวัติการฝึกเก็บไว้ในเครื่องนี้เท่านั้น (กดส่งออก CSV ในหน้าประวัติเพื่อนำไปวางใน Google Sheet ได้)
+        ตารางฝึกดึงมาจาก Google Sheet “${esc(P.title)}” และเก็บสำรองไว้ในเครื่องนี้ตลอดเวลา (ใช้งานออฟไลน์ได้)
       </div>
       <button class="btn ghost sm" data-act="test-sound">🔔 ทดสอบเสียง/การสั่น</button>
       <div style="height:10px"></div>
@@ -516,6 +540,9 @@
       case "wipe": if (confirm("ล้างประวัติการฝึกทั้งหมด? ไม่สามารถกู้คืนได้")) { history = []; save(K.history, history); toast("ล้างประวัติแล้ว"); } break;
       case "del-hist": if (confirm("ลบรายการนี้?")) { history = history.filter((s) => String(s.id) !== el.dataset.id); save(K.history, history); renderHistory(); } break;
       case "export": exportCSV(); break;
+      case "save-sheet": saveAndTestSheet(); break;
+      case "sync-now": syncPending(false); break;
+      case "pull-sheet": pullFromSheet(); break;
     }
   });
 
@@ -554,6 +581,93 @@
     a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
+  // ---------------------------------------------------------------- Google Sheet sync
+  async function saveAndTestSheet() {
+    const inp = document.getElementById("sheet-url");
+    const url = (inp?.value || "").trim();
+    settings.sheetUrl = url;
+    save(K.settings, settings);
+    if (!url) { toast("ยกเลิกการเชื่อมต่อ Google Sheet แล้ว"); renderSettings(); return; }
+    if (!/^https:\/\/script\.google\.com\/macros\/s\//.test(url)) {
+      toast("URL ต้องขึ้นต้นด้วย https://script.google.com/macros/s/..."); return;
+    }
+    const statusEl = document.getElementById("sheet-status");
+    if (statusEl) statusEl.textContent = "กำลังทดสอบการเชื่อมต่อ...";
+    try {
+      const res = await fetch(`${url}${url.includes("?") ? "&" : "?"}action=ping`, { method: "GET" });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || "failed");
+      toast(`เชื่อมต่อสำเร็จ! แท็บ "${data.sheet}" (${data.rows} แถว)`);
+      renderSettings();
+      const s2 = document.getElementById("sheet-status");
+      if (s2) s2.textContent = `เชื่อมต่อสำเร็จ ✓ (แท็บ ${data.sheet} · ${data.rows} แถว)`;
+      if (history.some((s) => !s.synced)) syncPending(true);
+    } catch (err) {
+      toast("เชื่อมต่อไม่สำเร็จ ตรวจสิทธิ์ Web App เป็น 'ทุกคน (Anyone)'");
+      if (statusEl) statusEl.textContent = `เชื่อมต่อไม่สำเร็จ: ${err.message || err}`;
+    }
+  }
+
+  async function syncPending(silent) {
+    if (!settings.sheetUrl || syncing || !navigator.onLine) return;
+    const pending = history.filter((s) => !s.synced);
+    if (!pending.length) { if (!silent) toast("ประวัติทั้งหมดซิงก์ลงชีตครบแล้ว ✓"); return; }
+    syncing = true;
+    const route = (location.hash || "#/").split("/")[1];
+    if (route === "summary" || route === "history" || route === "settings") render();
+    try {
+      const res = await fetch(settings.sheetUrl, {
+        method: "POST",
+        body: JSON.stringify({ action: "sync", sessions: pending }),
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || "sync failed");
+      const doneSet = new Set((data.syncedIds || []).map(String));
+      history.forEach((s) => { if (doneSet.has(String(s.id))) s.synced = true; });
+      save(K.history, history);
+      toast(silent ? "☁️ บันทึกลง Google Sheet แล้ว" : `☁️ ซิงก์สำเร็จ ${doneSet.size} ครั้ง (${data.addedRows} แถว)`);
+    } catch {
+      if (!silent) toast("ซิงก์ไม่สำเร็จ จะลองใหม่อัตโนมัติเมื่อมีเน็ต");
+    } finally {
+      syncing = false;
+      const r2 = (location.hash || "#/").split("/")[1];
+      if (r2 === "summary" || r2 === "history" || r2 === "settings") render();
+    }
+  }
+
+  async function pullFromSheet() {
+    if (!settings.sheetUrl || syncing) return;
+    syncing = true; renderSettings();
+    try {
+      const url = settings.sheetUrl;
+      const res = await fetch(`${url}${url.includes("?") ? "&" : "?"}action=list`, { method: "GET" });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || "pull failed");
+      const existing = new Set(history.map((s) => String(s.id)));
+      let added = 0;
+      (data.sessions || []).forEach((s) => {
+        if (!existing.has(String(s.id))) {
+          // map dayId if matching dayName
+          const matchDay = P.days.find((d) => s.dayName.includes(d.name));
+          s.dayId = matchDay ? matchDay.id : "";
+          s.synced = true;
+          history.push(s);
+          added++;
+        }
+      });
+      history.sort((a, b) => Number(a.end) - Number(b.end));
+      save(K.history, history);
+      toast(added ? `⬇ ดึงประวัติเพิ่ม ${added} ครั้งสำเร็จ` : "ประวัติในเครื่องครบตรงกับชีตแล้ว ✓");
+    } catch {
+      toast("ดึงข้อมูลไม่สำเร็จ ลองเช็กการเชื่อมต่ออีกครั้ง");
+    } finally {
+      syncing = false;
+      renderSettings();
+    }
+  }
+
+  window.addEventListener("online", () => { if (settings.sheetUrl) syncPending(true); });
+
   // live elapsed clock on workout screen
   setInterval(() => {
     const el = document.getElementById("elapsed");
@@ -564,6 +678,7 @@
   render();
   if (timer) { if (timer.doneAt && Date.now() - timer.doneAt > 60000) stopTimer(); else renderTimer(); }
   if (active) keepAwake(true);
+  if (settings.sheetUrl && navigator.onLine) syncPending(true);
   if ("serviceWorker" in navigator && location.protocol !== "file:") {
     navigator.serviceWorker.register("sw.js").catch(() => {});
   }
