@@ -1,5 +1,5 @@
 // Service worker: offline cache for app shell + images.
-const VERSION = "wk-v5";
+const VERSION = "wk-v6";
 const IMAGES = [
   "bench-press", "incline-press", "shoulder-press", "lateral-raise", "triceps-pushdown",
   "lat-pulldown", "close-grip-pulldown", "high-row", "bicep-curl", "hammer-curl",
@@ -38,7 +38,7 @@ self.addEventListener("fetch", (e) => {
   const isCode = url.origin === location.origin && /\.(html|js|css|webmanifest)$|\/$/.test(url.pathname);
   if (isCode) {
     e.respondWith(
-      fetch(req).then((res) => { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); return res; })
+      fetch(req, { cache: "no-cache" }).then((res) => { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); return res; })
         .catch(() => caches.match(req, { ignoreSearch: true }).then((r) => r || caches.match("index.html")))
     );
     return;
