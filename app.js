@@ -43,8 +43,7 @@
     const vals = parts.map((p) => num(p.match(/\d+(\.\d+)?/)?.[0] ?? 0) * (unitOf(p) ?? lastUnit));
     return [vals[0], vals[vals.length - 1]];
   }
-  const NO_GIF = new Set(["lateral-raise", "incline-curl", "goblet-squat"]);
-  const imgSrc = (ex) => `images/${ex.img}.${NO_GIF.has(ex.img) ? "jpg" : "gif"}`;
+  const imgSrc = (ex) => `images/${ex.img}.gif`;
   const placeholder = (ex) =>
     "data:image/svg+xml;utf8," +
     encodeURIComponent(
