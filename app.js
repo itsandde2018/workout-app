@@ -43,13 +43,14 @@
     const vals = parts.map((p) => num(p.match(/\d+(\.\d+)?/)?.[0] ?? 0) * (unitOf(p) ?? lastUnit));
     return [vals[0], vals[vals.length - 1]];
   }
-  const imgSrc = (ex) => `images/${ex.img}.jpg`;
+  const NO_GIF = new Set(["lateral-raise", "incline-curl", "goblet-squat"]);
+  const imgSrc = (ex) => `images/${ex.img}.${NO_GIF.has(ex.img) ? "jpg" : "gif"}`;
   const placeholder = (ex) =>
     "data:image/svg+xml;utf8," +
     encodeURIComponent(
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><rect width="200" height="200" fill="#161B26"/><text x="100" y="92" font-size="64" text-anchor="middle">🏋️</text><text x="100" y="140" font-size="13" fill="#8d97ab" text-anchor="middle" font-family="sans-serif">${esc(ex.name.split("(")[0].trim()).slice(0, 28)}</text></svg>`
     );
-  const imgTag = (ex, cls) => `<img class="${cls}" src="${imgSrc(ex)}" alt="${esc(ex.name)}" loading="lazy" onerror="this.onerror=null;this.src='${placeholder(ex)}'">`;
+  const imgTag = (ex, cls) => `<img class="${cls}" src="${imgSrc(ex)}" alt="${esc(ex.name)}" loading="lazy" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='images/${ex.img}.jpg';return;}this.onerror=null;this.src='${placeholder(ex)}'">`;
   const refLink = (ex) => ex.link || `https://www.youtube.com/results?search_query=${encodeURIComponent(ex.name.split("(")[0].trim() + " exercise")}`;
 
   function toast(msg, ms = 2200) {

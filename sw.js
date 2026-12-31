@@ -1,10 +1,11 @@
 // Service worker: offline cache for app shell + images.
-const VERSION = "wk-v6";
+const VERSION = "wk-v7";
+const NO_GIF = new Set(["lateral-raise", "incline-curl", "goblet-squat"]);
 const IMAGES = [
   "bench-press", "incline-press", "shoulder-press", "lateral-raise", "triceps-pushdown",
   "lat-pulldown", "close-grip-pulldown", "high-row", "bicep-curl", "hammer-curl",
   "goblet-squat", "sumo-squat", "deadlift", "cable-crunch", "dumbbell-crunch", "incline-curl",
-].map((n) => `images/${n}.jpg`);
+].map((n) => `images/${n}.${NO_GIF.has(n) ? "jpg" : "gif"}`);
 const SHELL = [
   "./", "index.html", "styles.css", "app.js", "data.js", "manifest.webmanifest",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png",
