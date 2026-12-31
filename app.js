@@ -581,7 +581,19 @@
     const el = e.target;
     if (!active || !el.dataset) return;
     const st = active.exercises[active.exIndex];
-    if (el.dataset.act === "w") { st.sets[+el.dataset.k].w = el.value; persist(); }
+    if (el.dataset.act === "w") {
+      const idx = +el.dataset.k;
+      const val = el.value;
+      st.sets[idx].w = val;
+      for (let j = idx + 1; j < st.sets.length; j++) {
+        if (!st.sets[j].done) {
+          st.sets[j].w = val;
+          const inp = document.querySelector(`.set-row input[data-act="w"][data-k="${j}"]`);
+          if (inp) inp.value = val;
+        }
+      }
+      persist();
+    }
     if (el.dataset.act === "r") { st.sets[+el.dataset.k].r = el.value; persist(); }
   });
   document.addEventListener("change", (e) => {

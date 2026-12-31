@@ -1,5 +1,5 @@
 // Service worker: offline cache for app shell + images.
-const VERSION = "wk-v4";
+const VERSION = "wk-v5";
 const IMAGES = [
   "bench-press", "incline-press", "shoulder-press", "lateral-raise", "triceps-pushdown",
   "lat-pulldown", "close-grip-pulldown", "high-row", "bicep-curl", "hammer-curl",
