@@ -43,7 +43,7 @@
     const vals = parts.map((p) => num(p.match(/\d+(\.\d+)?/)?.[0] ?? 0) * (unitOf(p) ?? lastUnit));
     return [vals[0], vals[vals.length - 1]];
   }
-  const imgSrc = (ex) => `images/${ex.img}.gif?v=9`;
+  const imgSrc = (ex) => `images/${ex.img}.gif?v=10`;
   const placeholder = (ex) =>
     "data:image/svg+xml;utf8," +
     encodeURIComponent(
